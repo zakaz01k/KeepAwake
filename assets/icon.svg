@@ -1,4 +1,18 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect width="64" height="64" rx="14" fill="#059669"/>
-  <text x="32" y="32" dy="0.35em" text-anchor="middle" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif" font-size="26" font-weight="600" fill="#ffffff">MF</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#2B3139"/>
+      <stop offset="100%" stop-color="#14181D"/>
+    </linearGradient>
+    <linearGradient id="topHighlight" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.18"/>
+      <stop offset="28%" stop-color="#FFFFFF" stop-opacity="0.0"/>
+    </linearGradient>
+  </defs>
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#bg)"/>
+  <rect x="102" y="102" width="820" height="820" rx="183" fill="none" stroke="#FFFFFF" stroke-opacity="0.10" stroke-width="4"/>
+  <rect x="102" y="102" width="820" height="820" rx="183" fill="none" stroke="url(#topHighlight)" stroke-width="4"/>
+  <path d="M 214 512 C 300 376 407 322 512 322 C 617 322 724 376 810 512 C 724 648 617 702 512 702 C 407 702 300 648 214 512 Z" fill="none" stroke="#54E5AE" stroke-width="52" stroke-linejoin="round" stroke-linecap="round"/>
+  <circle cx="512" cy="512" r="97" fill="#54E5AE"/>
+  <circle cx="512" cy="512" r="39" fill="#1C2127"/>
 </svg>

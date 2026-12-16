@@ -1,0 +1,29 @@
+# SwiftPM & Xcode
+.build/
+.swiftpm/
+build/
+dist/
+DerivedData/
+*.xcodeproj/xcuserdata/
+*.xcodeproj/project.xcworkspace/xcuserdata/
+*.xcworkspace/xcuserdata/
+*.xcuserstate
+*.moved-aside
+*.pbxuser
+*.mode1v3
+*.mode2v3
+*.perspectivev3
+*.hmap
+*.ipa
+*.dSYM.zip
+*.dSYM
+
+# macOS & local artifacts
+.DS_Store
+*.swp
+*~
+*.log
+*.iconset/
+tmp/
+.env
+.env.*
