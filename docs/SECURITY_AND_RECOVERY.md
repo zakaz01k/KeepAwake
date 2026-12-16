@@ -11,10 +11,10 @@ KeepAwake is designed around strict privilege minimization, transparent user con
 
 ### 2. Trusted Helper Verification (`SystemAuthorizationRunner`)
 Before invoking macOS administrator authorization, `SystemAuthorizationRunner` strictly validates `KeepAwakeWatchdog`:
-1. The app must be a `.app` bundle containing `Contents/Helpers/KeepAwakeWatchdog` with no symlinks (`resolvingSymlinksInPath()` matches verbatim).
-2. Every path component from the helper binary up to `/` must be owned by `root` (`st_uid == 0`), have no group/world write bits (`0o022`), and not be writable by the current user (`access(..., W_OK) != 0`).
-3. Both the main app bundle and `KeepAwakeWatchdog` must pass `SecStaticCodeCheckValidity` against a pinned Apple code signing requirement matching the app's 10-character Team ID and identifier `com.keepawake.watchdog`.
-4. Development and ad-hoc builds fail this trust check intentionally (`KeepAwakeError.untrustedHelper`) so untrusted binaries are never elevated as root; the app gracefully falls back to assertion-only (`Limited`) mode.
+1. The running app must be a valid code-signed `.app` bundle (`SecStaticCodeCheckValidity`).
+2. KeepAwake checks `/Library/PrivilegedHelperTools/com.keepawake.watchdog` first (where every path component up to `/` is `root:wheel` `0755`, free of symlinks, and non-writable by any non-root user including admin users).
+3. For Developer ID builds, both the app and helper must match the pinned 10-character Apple Team ID and identifier `com.keepawake.watchdog`. For local root-installed builds installed via `sudo bash Scripts/install-app.sh`, the helper at `/Library/PrivilegedHelperTools/com.keepawake.watchdog` must pass `SecStaticCodeCheckValidity` with identifier `com.keepawake.watchdog` AND match the exact `CDHash` (`kSecCodeInfoUnique`) of the app's bundled `Contents/Helpers/KeepAwakeWatchdog`.
+4. Unbundled development builds and user-writable `dist/KeepAwake.app` copies fail this trust check intentionally (`KeepAwakeError.untrustedHelper`) so untrusted or user-modifiable binaries are never elevated as root; the app gracefully falls back to assertion-only (`Limited`) mode.
 
 ### 3. Zero Shell Interpolation
 - Authorization invokes `/usr/bin/osascript` with a **constant** AppleScript string and strictly validated positional arguments (UUID, control socket path matching `^/private/tmp/ka-[A-F0-9-]{36}/control$`, numeric UID/PID/timestamps/deadline, or the literal `"restore"`).

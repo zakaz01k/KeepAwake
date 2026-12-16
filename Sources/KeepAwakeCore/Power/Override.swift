@@ -19,39 +19,95 @@ public struct SystemAuthorizationRunner: PrivilegedAuthorizationRunning {
     do shell script cmd with administrator privileges
     end run
     """
-  private func helper() throws -> URL {
-    let app = Bundle.main.bundleURL
-    let file = app.appendingPathComponent("Contents/Helpers/KeepAwakeWatchdog")
-    guard app.pathExtension == "app", file.resolvingSymlinksInPath().path == file.path,
-      access(file.path, X_OK) == 0
-    else { throw KeepAwakeError.untrustedHelper }
+  private static let installedHelperPath = "/Library/PrivilegedHelperTools/com.keepawake.watchdog"
+
+  private func verifyRootProtectedChain(_ file: URL) -> Bool {
+    guard file.resolvingSymlinksInPath().path == file.path, access(file.path, X_OK) == 0 else {
+      return false
+    }
     var current = file
     while current.path != "/" {
       var s = stat()
       guard lstat(current.path, &s) == 0, s.st_uid == 0, s.st_mode & 0o022 == 0,
-        s.st_mode & S_IFMT == (current == file ? S_IFREG : S_IFDIR), access(current.path, W_OK) != 0
-      else { throw KeepAwakeError.untrustedHelper }
+        s.st_mode & S_IFMT == (current == file ? S_IFREG : S_IFDIR),
+        access(current.path, W_OK) != 0
+      else { return false }
       current.deleteLastPathComponent()
     }
-    let flags = SecCSFlags(rawValue: 0)
-    var own: SecStaticCode?
-    var helper: SecStaticCode?
+    return true
+  }
+
+  private func signingInfo(for url: URL, checkAllArchitectures: Bool = false) -> (
+    SecStaticCode, [String: Any]
+  )? {
+    let flags = SecCSFlags(rawValue: checkAllArchitectures ? kSecCSCheckAllArchitectures : 0)
+    var code: SecStaticCode?
     var info: CFDictionary?
-    var req: SecRequirement?
-    guard SecStaticCodeCreateWithPath(app as CFURL, flags, &own) == errSecSuccess, let own,
-      SecStaticCodeCheckValidity(own, flags, nil) == errSecSuccess,
-      SecCodeCopySigningInformation(own, SecCSFlags(rawValue: kSecCSSigningInformation), &info)
+    guard SecStaticCodeCreateWithPath(url as CFURL, SecCSFlags(rawValue: 0), &code) == errSecSuccess,
+      let code,
+      SecStaticCodeCheckValidity(code, flags, nil) == errSecSuccess,
+      SecCodeCopySigningInformation(code, SecCSFlags(rawValue: kSecCSSigningInformation), &info)
         == errSecSuccess,
-      let team = (info as? [String: Any])?[kSecCodeInfoTeamIdentifier as String] as? String,
-      team.range(of: "^[A-Z0-9]{10}$", options: .regularExpression) != nil,
+      let dict = info as? [String: Any]
+    else { return nil }
+    return (code, dict)
+  }
+
+  private func helper() throws -> URL {
+    let app = Bundle.main.bundleURL
+    guard app.pathExtension == "app", let (_, appInfo) = signingInfo(for: app) else {
+      throw KeepAwakeError.untrustedHelper
+    }
+    let team = appInfo[kSecCodeInfoTeamIdentifier as String] as? String
+    let hasTeamID = team?.range(of: "^[A-Z0-9]{10}$", options: .regularExpression) != nil
+
+    // 1. Prefer the immutable root-owned system helper at /Library/PrivilegedHelperTools/.
+    let installed = URL(fileURLWithPath: Self.installedHelperPath)
+    if verifyRootProtectedChain(installed),
+      let (helperCode, helperInfo) = signingInfo(for: installed, checkAllArchitectures: true),
+      (helperInfo[kSecCodeInfoIdentifier as String] as? String) == "com.keepawake.watchdog"
+    {
+      if hasTeamID, let team {
+        var req: SecRequirement?
+        if SecRequirementCreateWithString(
+          "anchor apple generic and identifier \"com.keepawake.watchdog\" and certificate leaf[subject.OU] = \"\(team)\""
+            as CFString, SecCSFlags(rawValue: 0), &req) == errSecSuccess, let req,
+          SecStaticCodeCheckValidity(
+            helperCode, SecCSFlags(rawValue: kSecCSCheckAllArchitectures), req) == errSecSuccess
+        {
+          return installed
+        }
+      } else {
+        // Local root-installed build: require matching bundled watchdog CDHash and app identifier.
+        let bundled = app.appendingPathComponent("Contents/Helpers/KeepAwakeWatchdog")
+        if (appInfo[kSecCodeInfoIdentifier as String] as? String) == "com.keepawake.app",
+          let (_, bundledInfo) = signingInfo(for: bundled, checkAllArchitectures: true),
+          let installedHash = helperInfo[kSecCodeInfoUnique as String] as? Data,
+          let bundledHash = bundledInfo[kSecCodeInfoUnique as String] as? Data,
+          !installedHash.isEmpty, installedHash == bundledHash
+        {
+          return installed
+        }
+      }
+    }
+
+    // 2. Fallback: Developer ID signed helper inside a root-protected app bundle.
+    let bundled = app.appendingPathComponent("Contents/Helpers/KeepAwakeWatchdog")
+    guard hasTeamID, let team, verifyRootProtectedChain(bundled) else {
+      throw KeepAwakeError.untrustedHelper
+    }
+    var helperCode: SecStaticCode?
+    var req: SecRequirement?
+    guard
       SecRequirementCreateWithString(
         "anchor apple generic and identifier \"com.keepawake.watchdog\" and certificate leaf[subject.OU] = \"\(team)\""
-          as CFString, flags, &req) == errSecSuccess, let req,
-      SecStaticCodeCreateWithPath(file as CFURL, flags, &helper) == errSecSuccess, let helper,
-      SecStaticCodeCheckValidity(helper, SecCSFlags(rawValue: kSecCSCheckAllArchitectures), req)
-        == errSecSuccess
+          as CFString, SecCSFlags(rawValue: 0), &req) == errSecSuccess, let req,
+      SecStaticCodeCreateWithPath(bundled as CFURL, SecCSFlags(rawValue: 0), &helperCode)
+        == errSecSuccess, let helperCode,
+      SecStaticCodeCheckValidity(
+        helperCode, SecCSFlags(rawValue: kSecCSCheckAllArchitectures), req) == errSecSuccess
     else { throw KeepAwakeError.untrustedHelper }
-    return file
+    return bundled
   }
   public func run(arguments: [String]) async throws {
     guard

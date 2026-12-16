@@ -63,28 +63,27 @@ swift test
 swift build -c release
 ```
 
-### Build & Run `KeepAwake.app`
+### Build, Install & Run `KeepAwake.app`
 
 ```sh
 bash Scripts/build-app.sh
 codesign --verify --deep --strict --verbose=2 dist/KeepAwake.app
+
+# Local run (Standard Awake, Native Clamshell, Smart Awake, Limited fallback):
 open dist/KeepAwake.app
+
+# Full installation with root-protected Closed-Lid watchdog + CLI in PATH:
+sudo bash Scripts/install-app.sh
+open /Applications/KeepAwake.app
 ```
 
-For production distribution with privileged Closed-Lid Override enabled, sign with a Developer ID Application certificate and install into `/Applications/KeepAwake.app` with `root:wheel` ownership (`0755` directories, non-writable by non-root users):
+`Scripts/install-app.sh` installs `/Applications/KeepAwake.app` (`root:wheel`, non-writable by non-root users), installs the verified watchdog binary to `/Library/PrivilegedHelperTools/com.keepawake.watchdog` (matching the bundled watchdog's code-signing CDHash), and symlinks `/usr/local/bin/keepawake-cli`.
+
+For notarized public distribution, sign with a Developer ID Application certificate before running `Scripts/install-app.sh`:
 
 ```sh
 KEEPAWAKE_SIGN_IDENTITY="Developer ID Application: Your Name (TEAMID1234)" bash Scripts/build-app.sh
-sudo cp -R dist/KeepAwake.app /Applications/KeepAwake.app
-sudo chown -R root:wheel /Applications/KeepAwake.app
-```
-
-### Install `keepawake-cli` to PATH
-
-```sh
-ln -sf "/Applications/KeepAwake.app/Contents/Helpers/keepawake-cli" /usr/local/bin/keepawake-cli
-# Or from a local build:
-ln -sf "$(pwd)/dist/KeepAwake.app/Contents/Helpers/keepawake-cli" /usr/local/bin/keepawake-cli
+sudo bash Scripts/install-app.sh
 ```
 
 ### Open in Xcode
